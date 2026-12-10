@@ -18,8 +18,6 @@
     .btn-primary:hover { background: #15803d; }
     .btn-secondary { background: #334155; color: #f8fafc; }
     .btn-secondary:hover { background: #475569; }
-    .btn-warn { background: #d97706; color: #fff; }
-    .btn-warn:hover { background: #b45309; }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .container { max-width: 1120px; margin: 20px auto; padding: 0 16px; }
@@ -29,18 +27,22 @@
 
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    .card h2 { margin: 0 0 12px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .card h2 { margin: 0 0 12px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 8px 10px; border-bottom: 1px solid #334155; text-align: left; }
     th { color: #94a3b8; font-weight: 600; }
     tr.me { background: rgba(22, 163, 74, 0.16); }
 
-    .pos-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .pos-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; min-width: 38px; text-align: center; }
+    /* GK */
     .pos-GK { background: #854d0e; color: #fef08a; }
-    .pos-DF { background: #1e3a8a; color: #93c5fd; }
-    .pos-MF { background: #14532d; color: #86efac; }
-    .pos-FW { background: #7f1d1d; color: #fca5a5; }
+    /* DF系 */
+    .pos-CB, .pos-SB { background: #1e3a8a; color: #93c5fd; }
+    /* MF系 */
+    .pos-DMF, .pos-CMF, .pos-SH, .pos-IH, .pos-OMF { background: #14532d; color: #86efac; }
+    /* FW系 */
+    .pos-WG, .pos-ST, .pos-CF { background: #7f1d1d; color: #fca5a5; }
 
     .starter-pill { background: #16a34a; color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 5px; font-weight: 700; }
     .bench-pill { background: #334155; color: #cbd5e1; font-size: 11px; padding: 2px 6px; border-radius: 5px; }
@@ -48,6 +50,10 @@
 
     .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
     select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+
+    .slot-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .slot-chip { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+    .slot-chip.ok { border-color: #16a34a; color: #86efac; }
 
     .log-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 13px; white-space: pre-line; line-height: 1.6; max-height: 260px; overflow-y: auto; }
     .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid #22c55e; color: #f8fafc; padding: 10px 16px; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); display: none; z-index: 99; }
@@ -62,7 +68,6 @@
     <div class="header-right">
       <div class="stat-pill">資金: <strong id="funds">0</strong> 万円</div>
       <div class="stat-pill">シーズン <strong id="season">1</strong> / 第<strong id="matchday">1</strong>節</div>
-      <button class="btn btn-warn" onclick="advanceRound()">今すぐ1節進める（テスト）</button>
       <button class="btn btn-secondary" onclick="logout()">ログアウト</button>
     </div>
   </header>
@@ -123,10 +128,15 @@
         <h2>フォーメーション＆戦術設定</h2>
         <div class="controls">
           <label>フォーメーション:
-            <select id="formationSelect">
-              <option value="4-4-2">4-4-2</option>
-              <option value="4-3-3">4-3-3</option>
-              <option value="3-5-2">3-5-2</option>
+            <select id="formationSelect" onchange="renderFormationSlots()">
+              <option value="4-4-2">4-4-2（フラット）</option>
+              <option value="4-4-2-diamond">4-4-2（ダイヤモンド）</option>
+              <option value="4-3-3">4-3-3（WG型）</option>
+              <option value="4-2-3-1">4-2-3-1（トップ下・ダブルボランチ）</option>
+              <option value="4-1-2-1-2">4-1-2-1-2（2トップ）</option>
+              <option value="3-5-2">3-5-2（3バック）</option>
+              <option value="3-4-2-1">3-4-2-1（2シャドー）</option>
+              <option value="5-3-2">5-3-2（堅守速攻）</option>
             </select>
           </label>
           <label>戦術:
@@ -140,8 +150,9 @@
           <button class="btn btn-secondary" onclick="autoLineup()">おまかせ最適スタメン</button>
         </div>
         <div style="font-size:13px;color:#cbd5e1;">
-          現在のスタメン人数: <strong id="starterCount">0</strong> / 11人（各選手行のボタンでスタメン/控えを切替可能）
+          現在のスタメン人数: <strong id="starterCount">0</strong> / 11人（フォーメーションの要求ポジションと一致するほど連携ボーナスがつきます）
         </div>
+        <div class="slot-badges" id="formationSlots"></div>
       </div>
 
       <div class="card">
@@ -206,6 +217,17 @@
     let state = null;
     let tacticsInitialized = false;
 
+    const FORMATION_SLOTS_FALLBACK = {
+      "4-4-2": { GK: 1, SB: 2, CB: 2, SH: 2, CMF: 2, CF: 2 },
+      "4-4-2-diamond": { GK: 1, SB: 2, CB: 2, DMF: 1, IH: 2, OMF: 1, ST: 1, CF: 1 },
+      "4-3-3": { GK: 1, SB: 2, CB: 2, DMF: 1, IH: 2, WG: 2, CF: 1 },
+      "4-2-3-1": { GK: 1, SB: 2, CB: 2, DMF: 2, SH: 2, OMF: 1, CF: 1 },
+      "4-1-2-1-2": { GK: 1, SB: 2, CB: 2, DMF: 1, CMF: 2, OMF: 1, ST: 2 },
+      "3-5-2": { GK: 1, CB: 3, DMF: 1, SH: 2, CMF: 2, ST: 1, CF: 1 },
+      "3-4-2-1": { GK: 1, CB: 3, DMF: 2, SH: 2, OMF: 2, CF: 1 },
+      "5-3-2": { GK: 1, SB: 2, CB: 3, DMF: 1, CMF: 2, CF: 2 },
+    };
+
     function showToast(text) {
       const el = document.getElementById("toast");
       el.textContent = text;
@@ -248,7 +270,32 @@
       renderStandings();
       renderMyMatches();
       renderPlayers();
+      renderFormationSlots();
       renderMarket();
+    }
+
+    function renderFormationSlots() {
+      if (!state) return;
+      const fKey = document.getElementById("formationSelect").value;
+      const slots = (state.formations && state.formations[fKey] && state.formations[fKey].slots)
+        ? state.formations[fKey].slots
+        : (FORMATION_SLOTS_FALLBACK[fKey] || {});
+
+      const starterPosCounts = {};
+      state.players.filter((p) => p.is_starter === 1).forEach((p) => {
+        starterPosCounts[p.pos] = (starterPosCounts[p.pos] || 0) + 1;
+      });
+
+      const box = document.getElementById("formationSlots");
+      box.innerHTML = "";
+      Object.entries(slots).forEach(([pos, reqCount]) => {
+        const curCount = starterPosCounts[pos] || 0;
+        const isOk = curCount >= reqCount;
+        const chip = document.createElement("span");
+        chip.className = "slot-chip" + (isOk ? " ok" : "");
+        chip.textContent = `${pos}: ${curCount}/${reqCount}`;
+        box.appendChild(chip);
+      });
     }
 
     function renderStandings() {
@@ -401,14 +448,6 @@
       await fetchState();
     }
 
-    async function advanceRound() {
-      const res = await fetch("/api/advance_round", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) return showToast(data.error || "進行に失敗しました");
-      showToast(`第${data.result.matchday}節の試合を完了しました！`);
-      await fetchState();
-    }
-
     async function logout() {
       await fetch("/api/logout", { method: "POST" });
       window.location.href = "/login";
@@ -418,4 +457,3 @@
   </script>
 </body>
 </html>
-
