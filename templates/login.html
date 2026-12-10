@@ -1,1 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ログイン / クラブ登録 - サッカーリーグシミュレーター</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Meiryo", sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; }
+    .card { width: 100%; max-width: 420px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
+    h1 { margin: 0 0 6px; font-size: 20px; text-align: center; }
+    .sub { margin: 0 0 20px; font-size: 13px; color: #94a3b8; text-align: center; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; background: #0f172a; padding: 4px; border-radius: 10px; }
+    .tab-btn { border: none; background: transparent; color: #94a3b8; padding: 9px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 14px; }
+    .tab-btn.active { background: #16a34a; color: #fff; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 14px; }
+    input:focus { outline: none; border-color: #22c55e; }
+    .submit-btn { width: 100%; padding: 11px; border: none; border-radius: 8px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+    .submit-btn:hover { background: #15803d; }
+    .msg { margin-top: 12px; font-size: 13px; color: #f87171; min-height: 18px; text-align: center; }
+    .note { margin-top: 18px; font-size: 12px; color: #94a3b8; background: #0f172a; padding: 10px 12px; border-radius: 8px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>⚽ Football League Manager</h1>
+    <p class="sub">毎日 12:00 (JST) にリーグ戦が1節進行します</p>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tabLogin" onclick="switchTab('login')">ログイン</button>
+      <button type="button" class="tab-btn" id="tabRegister" onclick="switchTab('register')">新規クラブ作成</button>
+    </div>
+
+    <form id="authForm" onsubmit="submitAuth(event)">
+      <div class="field">
+        <label for="username">ログインID（3文字以上）</label>
+        <input id="username" name="username" type="text" required autocomplete="username" />
+      </div>
+
+      <div class="field">
+        <label for="password">パスワード（4文字以上）</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password" />
+      </div>
+
+      <div class="field" id="clubField" style="display: none;">
+        <label for="clubName">クラブ名</label>
+        <input id="clubName" name="club_name" type="text" placeholder="例：FCグラビティ" />
+      </div>
+
+      <button type="submit" class="submit-btn" id="submitBtn">ログインする</button>
+      <div class="msg" id="msg"></div>
+    </form>
+
+    <div class="note">
+      初期資金 <strong>5,000万円</strong> と初期メンバー14名からスタート。個別市場での補強や0円フリー移籍を活用してリーグ優勝を目指しましょう！
+    </div>
+  </div>
+
+  <script>
+    let mode = "login";
+    function switchTab(nextMode) {
+      mode = nextMode;
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabRegister").classList.toggle("active", mode === "register");
+      document.getElementById("clubField").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("submitBtn").textContent = mode === "login" ? "ログインする" : "クラブを作成して始める";
+      document.getElementById("msg").textContent = "";
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const club_name = document.getElementById("clubName").value.trim();
+      const msgEl = document.getElementById("msg");
+      msgEl.textContent = "";
+
+      const url = mode === "login" ? "/api/login" : "/api/register";
+      const payload = mode === "login" ? { username, password } : { username, password, club_name };
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msgEl.textContent = data.error || "処理に失敗しました。";
+          return;
+        }
+        window.location.href = data.redirect || "/";
+      } catch (err) {
+        msgEl.textContent = "通信エラーが発生しました。";
+      }
+    }
+  </script>
+</body>
+</html>
 
