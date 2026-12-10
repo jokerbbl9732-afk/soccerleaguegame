@@ -14,6 +14,7 @@ from game_engine import (
     FORMATIONS,
     generate_initial_squad,
     generate_market_for_user,
+    normalize_pos,
     simulate_match,
 )
 
@@ -117,6 +118,11 @@ def init_db():
         """
     )
 
+    # 既存データの旧ポジション表記（DF/MF/FW）があれば新ポジションへ移行
+    for old_pos, new_pos in [("DF", "CB"), ("MF", "CMF"), ("FW", "CF")]:
+        cur.execute("UPDATE players SET pos = ? WHERE pos = ?", (new_pos, old_pos))
+        cur.execute("UPDATE market_players SET pos = ? WHERE pos = ?", (new_pos, old_pos))
+
     conn.commit()
     ensure_league_ready(conn)
     conn.close()
@@ -150,7 +156,6 @@ def generate_round_robin_schedule(conn, team_ids, season=1):
 
     teams = list(team_ids)
     if len(teams) % 2 == 1:
-        # 奇数になる場合はCPUを1チーム追加
         ensure_cpu_count(conn, len(teams) + 1)
         teams = [r["id"] for r in cur.execute("SELECT id FROM users ORDER BY id").fetchall()]
 
@@ -160,7 +165,6 @@ def generate_round_robin_schedule(conn, team_ids, season=1):
     rotating = teams[1:]
 
     matchday_counter = 1
-    # 前半戦
     for _ in range(rounds_first_half):
         current_order = [teams[0]] + rotating
         for i in range(half):
@@ -177,7 +181,6 @@ def generate_round_robin_schedule(conn, team_ids, season=1):
         rotating = [rotating[-1]] + rotating[:-1]
         matchday_counter += 1
 
-    # 後半戦（ホーム＆アウェイ反転）
     first_half_matches = cur.execute(
         "SELECT matchday, home_user_id, away_user_id FROM league_matches WHERE season = ? ORDER BY matchday, id",
         (season,),
@@ -234,7 +237,6 @@ def ensure_league_ready(conn):
         generate_round_robin_schedule(conn, team_ids, season=1)
         conn.commit()
 
-    # 市場が空のユーザーがいれば生成
     for uid in team_ids:
         m_cnt = cur.execute(
             "SELECT COUNT(*) AS cnt FROM market_players WHERE user_id = ?", (uid,)
@@ -258,7 +260,6 @@ def advance_one_matchday(conn=None):
     ).fetchone()
 
     if not next_match:
-        # 全節終了している場合は新シーズン開始
         last_season_row = cur.execute(
             "SELECT COALESCE(MAX(season), 0) AS s FROM league_matches"
         ).fetchone()
@@ -304,6 +305,8 @@ def advance_one_matchday(conn=None):
             away_user["club_name"],
             away_players,
             away_user["tactic"],
+            home_formation=home_user["formation"],
+            away_formation=away_user["formation"],
         )
 
         cur.execute(
@@ -315,7 +318,6 @@ def advance_one_matchday(conn=None):
             (h_goals, a_goals, log_text, m["id"]),
         )
 
-        # 試合結果に応じた資金報酬（単位：万円）
         if h_goals > a_goals:
             cur.execute("UPDATE users SET funds = funds + 300 WHERE id = ?", (home_user["id"],))
             cur.execute("UPDATE users SET funds = funds + 50 WHERE id = ?", (away_user["id"],))
@@ -326,7 +328,6 @@ def advance_one_matchday(conn=None):
             cur.execute("UPDATE users SET funds = funds + 100 WHERE id = ?", (home_user["id"],))
             cur.execute("UPDATE users SET funds = funds + 100 WHERE id = ?", (away_user["id"],))
 
-    # 節の進行に合わせて全ユーザーの個別市場とフリー枠をリセット
     for u in cur.execute("SELECT id FROM users").fetchall():
         refresh_market_for_user(conn, u["id"])
 
@@ -425,14 +426,18 @@ def api_state():
         session.clear()
         return jsonify({"error": "ユーザーが見つかりません"}), 404
 
-    players = [
-        dict(r) for r in db.execute("SELECT * FROM players WHERE user_id = ? ORDER BY ovr DESC, id ASC", (uid,)).fetchall()
-    ]
-    market = [
-        dict(r) for r in db.execute("SELECT * FROM market_players WHERE user_id = ? ORDER BY is_free_slot DESC, ovr DESC, id ASC", (uid,)).fetchall()
-    ]
+    players = []
+    for r in db.execute("SELECT * FROM players WHERE user_id = ? ORDER BY ovr DESC, id ASC", (uid,)).fetchall():
+        d = dict(r)
+        d["pos"] = normalize_pos(d["pos"])
+        players.append(d)
 
-    # 現在シーズン・現在節の特定
+    market = []
+    for r in db.execute("SELECT * FROM market_players WHERE user_id = ? ORDER BY is_free_slot DESC, ovr DESC, id ASC", (uid,)).fetchall():
+        d = dict(r)
+        d["pos"] = normalize_pos(d["pos"])
+        market.append(d)
+
     next_unplayed = db.execute(
         "SELECT season, matchday FROM league_matches WHERE played = 0 ORDER BY season, matchday, id LIMIT 1"
     ).fetchone()
@@ -444,7 +449,6 @@ def api_state():
         season = last_row["s"]
         current_matchday = 15
 
-    # 順位表集計
     teams = db.execute("SELECT id, club_name, is_cpu FROM users ORDER BY id").fetchall()
     standings_map = {
         t["id"]: {
@@ -502,7 +506,6 @@ def api_state():
         key=lambda x: (-x["pts"], -x["gd"], -x["gf"], x["club_name"]),
     )
 
-    # 自分の試合一覧（今シーズン）
     name_map = {t["id"]: t["club_name"] for t in teams}
     my_matches_raw = db.execute(
         """
@@ -536,6 +539,7 @@ def api_state():
         {
             "server_time_jst": now_jst,
             "schedule_info": "毎日 12:00 (JST) に1節自動進行",
+            "formations": {k: v for k, v in FORMATIONS.items()},
             "user": {
                 "id": user["id"],
                 "username": user["username"],
@@ -608,20 +612,51 @@ def api_auto_lineup():
     db = get_db()
     uid = session["user_id"]
     user = db.execute("SELECT formation FROM users WHERE id = ?", (uid,)).fetchone()
-    reqs = FORMATIONS.get(user["formation"], FORMATIONS["4-4-2"]).copy()
+    f_info = FORMATIONS.get(user["formation"], FORMATIONS["4-4-2"])
+    reqs = f_info["slots"].copy()
 
-    all_players = [
-        dict(r) for r in db.execute("SELECT * FROM players WHERE user_id = ? ORDER BY ovr DESC, id ASC", (uid,)).fetchall()
-    ]
+    all_players = []
+    for r in db.execute("SELECT * FROM players WHERE user_id = ? ORDER BY ovr DESC, id ASC", (uid,)).fetchall():
+        d = dict(r)
+        d["pos"] = normalize_pos(d["pos"])
+        all_players.append(d)
+
     selected_ids = set()
 
-    # フォーメーション要件に合わせて上位OVRを選出
+    # 1. 完全一致するポジションの上位OVRを選出
     for pos, need in reqs.items():
         candidates = [p for p in all_players if p["pos"] == pos and p["id"] not in selected_ids]
         for p in candidates[:need]:
             selected_ids.add(p["id"])
 
-    # 11人に満たない場合は残りの上位OVRから補充
+    # 2. 足りない枠は同ライン（DF系/MF系/FW系）から補充
+    line_groups = {
+        "GK": ["GK"],
+        "CB": ["CB", "SB", "DMF"],
+        "SB": ["SB", "CB", "SH"],
+        "DMF": ["DMF", "CMF", "IH", "CB"],
+        "CMF": ["CMF", "DMF", "IH", "OMF"],
+        "SH": ["SH", "WG", "SB", "OMF"],
+        "IH": ["IH", "CMF", "OMF", "DMF"],
+        "OMF": ["OMF", "IH", "CMF", "ST", "WG"],
+        "WG": ["WG", "SH", "ST", "CF"],
+        "ST": ["ST", "CF", "OMF", "WG"],
+        "CF": ["CF", "ST", "WG", "OMF"],
+    }
+    for pos, need in reqs.items():
+        already = sum(1 for p in all_players if p["id"] in selected_ids and p["pos"] == pos)
+        rem = need - already
+        if rem > 0:
+            alt_list = line_groups.get(pos, [])
+            for alt_pos in alt_list:
+                if rem <= 0:
+                    break
+                candidates = [p for p in all_players if p["pos"] == alt_pos and p["id"] not in selected_ids]
+                for p in candidates[:rem]:
+                    selected_ids.add(p["id"])
+                    rem -= 1
+
+    # 3. それでも11人に満たなければ残りの上位OVRから補充
     for p in all_players:
         if len(selected_ids) >= 11:
             break
@@ -673,14 +708,6 @@ def api_sign_player():
     return jsonify({"ok": True})
 
 
-@app.route("/api/advance_round", methods=["POST"])
-@login_required
-def api_advance_round():
-    """動作確認・テスト用に1節進行を即時実行"""
-    result = advance_one_matchday()
-    return jsonify({"ok": True, "result": result})
-
-
 # 毎日 12:00 (JST) に1節自動進行
 scheduler = BackgroundScheduler(timezone=JST)
 scheduler.add_job(
@@ -698,4 +725,3 @@ with app.app_context():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
-
