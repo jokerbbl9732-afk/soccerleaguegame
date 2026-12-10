@@ -1,1 +1,421 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Football League Manager</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Meiryo", sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding-bottom: 48px; }
+    header { background: #1e293b; border-bottom: 1px solid #334155; padding: 14px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 18px; }
+    .badge { background: #14532d; color: #86efac; border: 1px solid #166534; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+    .stat-pill { background: #0f172a; border: 1px solid #334155; padding: 6px 12px; border-radius: 8px; }
+    .btn { border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: #16a34a; color: #fff; }
+    .btn-primary:hover { background: #15803d; }
+    .btn-secondary { background: #334155; color: #f8fafc; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-warn { background: #d97706; color: #fff; }
+    .btn-warn:hover { background: #b45309; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .container { max-width: 1120px; margin: 20px auto; padding: 0 16px; }
+    .nav-tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .nav-tab { background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 9px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; }
+    .nav-tab.active { background: #16a34a; color: #fff; border-color: #16a34a; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #334155; text-align: left; }
+    th { color: #94a3b8; font-weight: 600; }
+    tr.me { background: rgba(22, 163, 74, 0.16); }
+
+    .pos-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .pos-GK { background: #854d0e; color: #fef08a; }
+    .pos-DF { background: #1e3a8a; color: #93c5fd; }
+    .pos-MF { background: #14532d; color: #86efac; }
+    .pos-FW { background: #7f1d1d; color: #fca5a5; }
+
+    .starter-pill { background: #16a34a; color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 5px; font-weight: 700; }
+    .bench-pill { background: #334155; color: #cbd5e1; font-size: 11px; padding: 2px 6px; border-radius: 5px; }
+    .gem-tag { background: #7e22ce; color: #f3e8ff; font-size: 11px; padding: 2px 6px; border-radius: 5px; font-weight: 700; margin-left: 4px; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+    select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+
+    .log-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 13px; white-space: pre-line; line-height: 1.6; max-height: 260px; overflow-y: auto; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid #22c55e; color: #f8fafc; padding: 10px 16px; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); display: none; z-index: 99; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>⚽ <span id="clubName">読み込み中...</span></h1>
+      <span class="badge" id="scheduleBadge">毎日 12:00 (JST) 自動進行</span>
+    </div>
+    <div class="header-right">
+      <div class="stat-pill">資金: <strong id="funds">0</strong> 万円</div>
+      <div class="stat-pill">シーズン <strong id="season">1</strong> / 第<strong id="matchday">1</strong>節</div>
+      <button class="btn btn-warn" onclick="advanceRound()">今すぐ1節進める（テスト）</button>
+      <button class="btn btn-secondary" onclick="logout()">ログアウト</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="nav-tabs">
+      <button class="nav-tab active" id="tabLeague" onclick="showSection('league')">リーグ順位・日程</button>
+      <button class="nav-tab" id="tabSquad" onclick="showSection('squad')">チーム編成・戦術</button>
+      <button class="nav-tab" id="tabMarket" onclick="showSection('market')">移籍市場（フリー＆通常）</button>
+    </div>
+
+    <!-- リーグ順位・日程 -->
+    <section id="secLeague">
+      <div class="grid-2">
+        <div class="card">
+          <h2>リーグ順位表 <span style="font-size:12px;color:#94a3b8;">サーバー時刻: <span id="serverTime">-</span></span></h2>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>クラブ</th>
+                <th>試</th>
+                <th>勝</th>
+                <th>分</th>
+                <th>負</th>
+                <th>得失</th>
+                <th>勝点</th>
+              </tr>
+            </thead>
+            <tbody id="standingsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>自クラブの試合結果・日程</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>節</th>
+                <th>対戦カード</th>
+                <th>結果</th>
+                <th>ログ</th>
+              </tr>
+            </thead>
+            <tbody id="myMatchesBody"></tbody>
+          </table>
+          <div style="margin-top:12px;">
+            <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">選択した試合のテキスト速報</div>
+            <div class="log-box" id="matchLogBox">試合行の「ログ」を押すと詳細が表示されます。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- チーム編成・戦術 -->
+    <section id="secSquad" style="display:none;">
+      <div class="card">
+        <h2>フォーメーション＆戦術設定</h2>
+        <div class="controls">
+          <label>フォーメーション:
+            <select id="formationSelect">
+              <option value="4-4-2">4-4-2</option>
+              <option value="4-3-3">4-3-3</option>
+              <option value="3-5-2">3-5-2</option>
+            </select>
+          </label>
+          <label>戦術:
+            <select id="tacticSelect">
+              <option value="possession">ポゼッション（対カウンター有利）</option>
+              <option value="counter">カウンター（対ハイプレス有利）</option>
+              <option value="highpress">ハイプレス（対ポゼッション有利）</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" onclick="saveTactics()">戦術を保存</button>
+          <button class="btn btn-secondary" onclick="autoLineup()">おまかせ最適スタメン</button>
+        </div>
+        <div style="font-size:13px;color:#cbd5e1;">
+          現在のスタメン人数: <strong id="starterCount">0</strong> / 11人（各選手行のボタンでスタメン/控えを切替可能）
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>所属選手一覧</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>状態</th>
+              <th>選手名</th>
+              <th>POS</th>
+              <th>OVR</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="playersBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 移籍市場 -->
+    <section id="secMarket" style="display:none;">
+      <div class="card">
+        <h2>
+          <span>🆓 フリートランスファー（移籍金 0円・1節1名まで）</span>
+          <span style="font-size:12px;color:#c084fc;" id="freeStatus">獲得可能</span>
+        </h2>
+        <table>
+          <thead>
+            <tr>
+              <th>選手名</th>
+              <th>POS</th>
+              <th>OVR</th>
+              <th>移籍金</th>
+              <th>契約</th>
+            </tr>
+          </thead>
+          <tbody id="freeMarketBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>💰 通常移籍市場（個別ラインナップ）</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>選手名</th>
+              <th>POS</th>
+              <th>OVR</th>
+              <th>移籍金</th>
+              <th>契約</th>
+            </tr>
+          </thead>
+          <tbody id="normalMarketBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let state = null;
+    let tacticsInitialized = false;
+
+    function showToast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 2800);
+    }
+
+    function showSection(name) {
+      ["league", "squad", "market"].forEach((s) => {
+        document.getElementById("sec" + s[0].toUpperCase() + s.slice(1)).style.display = (s === name) ? "block" : "none";
+        document.getElementById("tab" + s[0].toUpperCase() + s.slice(1)).classList.toggle("active", s === name);
+      });
+    }
+
+    async function fetchState() {
+      const res = await fetch("/api/state");
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      state = await res.json();
+      renderAll();
+    }
+
+    function renderAll() {
+      const u = state.user;
+      document.getElementById("clubName").textContent = u.club_name;
+      document.getElementById("funds").textContent = u.funds.toLocaleString();
+      document.getElementById("season").textContent = state.season;
+      document.getElementById("matchday").textContent = state.current_matchday;
+      document.getElementById("serverTime").textContent = state.server_time_jst;
+
+      if (!tacticsInitialized) {
+        document.getElementById("formationSelect").value = u.formation;
+        document.getElementById("tacticSelect").value = u.tactic;
+        tacticsInitialized = true;
+      }
+
+      renderStandings();
+      renderMyMatches();
+      renderPlayers();
+      renderMarket();
+    }
+
+    function renderStandings() {
+      const tbody = document.getElementById("standingsBody");
+      tbody.innerHTML = "";
+      state.standings.forEach((row, idx) => {
+        const tr = document.createElement("tr");
+        if (row.user_id === state.user.id) tr.classList.add("me");
+        const gdStr = row.gd > 0 ? `+${row.gd}` : `${row.gd}`;
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td>${row.club_name} ${row.is_cpu ? '<span style="color:#64748b;font-size:11px;">[CPU]</span>' : ''}</td>
+          <td>${row.played}</td>
+          <td>${row.won}</td>
+          <td>${row.drawn}</td>
+          <td>${row.lost}</td>
+          <td>${gdStr}</td>
+          <td><strong>${row.pts}</strong></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderMyMatches() {
+      const tbody = document.getElementById("myMatchesBody");
+      tbody.innerHTML = "";
+      state.my_matches.forEach((m) => {
+        const tr = document.createElement("tr");
+        const scoreStr = m.played ? `${m.home_score} - ${m.away_score}` : "未実施";
+        const logBtn = m.played
+          ? `<button class="btn btn-secondary" onclick="showLog(${m.id})">ログ</button>`
+          : `<span style="color:#64748b;font-size:12px;">-</span>`;
+        tr.innerHTML = `
+          <td>第${m.matchday}節</td>
+          <td>${m.home_name} vs ${m.away_name}</td>
+          <td><strong>${scoreStr}</strong></td>
+          <td>${logBtn}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function showLog(matchId) {
+      const m = state.my_matches.find((item) => item.id === matchId);
+      document.getElementById("matchLogBox").textContent = (m && m.match_log) ? m.match_log : "ログがありません。";
+    }
+
+    function renderPlayers() {
+      const tbody = document.getElementById("playersBody");
+      tbody.innerHTML = "";
+      const starterCount = state.players.filter((p) => p.is_starter === 1).length;
+      document.getElementById("starterCount").textContent = starterCount;
+
+      state.players.forEach((p) => {
+        const tr = document.createElement("tr");
+        const statusBadge = p.is_starter
+          ? '<span class="starter-pill">スタメン</span>'
+          : '<span class="bench-pill">控え</span>';
+        const btnLabel = p.is_starter ? "控えへ" : "スタメンへ";
+        tr.innerHTML = `
+          <td>${statusBadge}</td>
+          <td>${p.name}</td>
+          <td><span class="pos-tag pos-${p.pos}">${p.pos}</span></td>
+          <td><strong>${p.ovr}</strong></td>
+          <td><button class="btn btn-secondary" onclick="toggleStarter(${p.id})">${btnLabel}</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderMarket() {
+      const freeBody = document.getElementById("freeMarketBody");
+      const normalBody = document.getElementById("normalMarketBody");
+      freeBody.innerHTML = "";
+      normalBody.innerHTML = "";
+
+      const freeUsed = state.user.free_used_in_round === 1;
+      document.getElementById("freeStatus").textContent = freeUsed ? "今節の獲得枠を使用済み" : "今節あと1名獲得可能";
+
+      state.market.forEach((item) => {
+        const tr = document.createElement("tr");
+        if (item.is_free_slot === 1) {
+          const isGem = item.ovr >= 73;
+          const gemBadge = isGem ? '<span class="gem-tag">掘り出し物!</span>' : '';
+          const disabled = freeUsed ? "disabled" : "";
+          tr.innerHTML = `
+            <td>${item.name}${gemBadge}</td>
+            <td><span class="pos-tag pos-${item.pos}">${item.pos}</span></td>
+            <td><strong>${item.ovr}</strong></td>
+            <td><strong>0 万円</strong></td>
+            <td><button class="btn btn-primary" ${disabled} onclick="signPlayer(${item.id})">0円で獲得</button></td>
+          `;
+          freeBody.appendChild(tr);
+        } else {
+          const canAfford = state.user.funds >= item.price;
+          tr.innerHTML = `
+            <td>${item.name}</td>
+            <td><span class="pos-tag pos-${item.pos}">${item.pos}</span></td>
+            <td><strong>${item.ovr}</strong></td>
+            <td>${item.price.toLocaleString()} 万円</td>
+            <td><button class="btn btn-primary" ${canAfford ? "" : "disabled"} onclick="signPlayer(${item.id})">契約する</button></td>
+          `;
+          normalBody.appendChild(tr);
+        }
+      });
+    }
+
+    async function saveTactics() {
+      const formation = document.getElementById("formationSelect").value;
+      const tactic = document.getElementById("tacticSelect").value;
+      const res = await fetch("/api/tactics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ formation, tactic })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "保存に失敗しました");
+      showToast("フォーメーションと戦術を保存しました！");
+      await fetchState();
+    }
+
+    async function toggleStarter(playerId) {
+      const res = await fetch("/api/toggle_starter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ player_id: playerId })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "変更できませんでした");
+      await fetchState();
+    }
+
+    async function autoLineup() {
+      const res = await fetch("/api/auto_lineup", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "自動編成に失敗しました");
+      showToast("おまかせ最適スタメンを適用しました！");
+      await fetchState();
+    }
+
+    async function signPlayer(marketId) {
+      const res = await fetch("/api/sign_player", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ market_id: marketId })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "契約に失敗しました");
+      showToast("選手と契約しました！");
+      await fetchState();
+    }
+
+    async function advanceRound() {
+      const res = await fetch("/api/advance_round", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "進行に失敗しました");
+      showToast(`第${data.result.matchday}節の試合を完了しました！`);
+      await fetchState();
+    }
+
+    async function logout() {
+      await fetch("/api/logout", { method: "POST" });
+      window.location.href = "/login";
+    }
+
+    fetchState();
+  </script>
+</body>
+</html>
 
